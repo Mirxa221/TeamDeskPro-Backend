@@ -1,0 +1,426 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        Int      @id @default(autoincrement())
+  name      String
+  slug      String   @unique
+  ownerId   Int
+
+  owner       User              @relation("OrgOwner", fields: [ownerId], references: [id])
+  users       User[]
+  tasks       Task[]
+  invitations TeamInvitation[]
+  departments Department[]
+  chats       Chat[]
+  whiteboards Whiteboard[] 
+  calendarReminders CalendarReminder[]
+  notifications     Notification[] 
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([slug])
+}
+
+model User {
+  id             Int      @id @default(autoincrement())
+  name           String
+  email          String   @unique
+  password       String
+  role           Role     @default(STAFF)
+  organizationId Int?
+  phone          String?
+  location       String?
+  otp            String?
+  otpExpires     DateTime?
+  isVerified     Boolean  @default(false)
+
+  organization        Organization?       @relation(fields: [organizationId], references: [id])
+  ownedOrganizations  Organization[]      @relation("OrgOwner")
+  createdTasks        Task[]              @relation("CreatedTasks")
+  assignedTasks       Task[]              @relation("AssignedTasks")
+  taskComments        TaskComment[]
+  sentInvitations     TeamInvitation[]    @relation("Inviter")
+  departmentMembers   DepartmentMember[]
+  taskAttachments     TaskAttachment[]
+  createdChats        Chat[]              @relation("ChatCreator")
+  chatMembers         ChatMember[]
+  chatMessages        ChatMessage[]
+  messageReactions    MessageReaction[]
+  createdWhiteboards    Whiteboard[]            @relation("WhiteboardCreator")
+  whiteboardCollab      WhiteboardCollaborator[]
+  whiteboardHistory     WhiteboardHistory[]
+  calendarReminders   CalendarReminder[]
+   notifications     Notification[] 
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@index([organizationId])
+}
+
+model Department {
+  id             Int      @id @default(autoincrement())
+  name           String
+  description    String?
+  organizationId Int
+
+  organization   Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  members        DepartmentMember[]
+  tasks          Task[]
+  invitations    TeamInvitation[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([name, organizationId])
+  @@index([organizationId])
+}
+
+model DepartmentMember {
+  id           Int      @id @default(autoincrement())
+  userId       Int
+  departmentId Int
+  role         DeptRole @default(STAFF)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  department Department @relation(fields: [departmentId], references: [id], onDelete: Cascade)
+
+  joinedAt DateTime @default(now())
+
+  @@unique([userId, departmentId])
+  @@index([departmentId])
+  @@index([userId])
+}
+
+model Task {
+  id             Int       @id @default(autoincrement())
+  title          String
+  description    String?
+  priority       Priority  @default(MEDIUM)
+  status         Status    @default(TODO)
+  deadline       DateTime?
+  estimatedHours Int?
+  actualHours    Int?
+  departmentId   Int?
+
+  organizationId Int
+  createdById    Int
+  assignedToId   Int?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  department   Department? @relation(fields: [departmentId], references: [id])
+  createdBy    User        @relation("CreatedTasks", fields: [createdById], references: [id])
+  assignedTo   User?       @relation("AssignedTasks", fields: [assignedToId], references: [id])
+  comments     TaskComment[]
+  attachments  TaskAttachment[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([assignedToId])
+  @@index([departmentId])
+}
+
+model TaskComment {
+  id        Int      @id @default(autoincrement())
+  content   String
+  taskId    Int
+  userId    Int
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+}
+
+model TeamInvitation {
+  id             Int              @id @default(autoincrement())
+  email          String
+  name           String
+  organizationId Int
+  role           Role
+  token          String           @unique @default(uuid())
+  status         InvitationStatus @default(PENDING)
+  invitedBy      Int
+  expiresAt      DateTime
+  departmentId   Int?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  inviter      User         @relation("Inviter", fields: [invitedBy], references: [id])
+  department   Department?  @relation(fields: [departmentId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([token])
+  @@index([email])
+  @@index([status])
+  @@index([organizationId])
+}
+
+model TaskAttachment {
+  id           Int      @id @default(autoincrement())
+  taskId       Int
+  fileName     String
+  fileUrl      String
+  fileSize     Int
+  fileType     String
+  uploadedById Int
+  createdAt    DateTime @default(now())
+
+  task       Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  uploadedBy User @relation(fields: [uploadedById], references: [id])
+
+  @@index([taskId])
+}
+
+
+model Chat {
+  id             Int      @id @default(autoincrement())
+  type           ChatType @default(DIRECT)
+  name           String?
+  description    String?
+  organizationId Int
+  createdById    Int
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User          @relation("ChatCreator", fields: [createdById], references: [id])
+  members      ChatMember[]
+  messages     ChatMessage[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([createdById])
+}
+
+model ChatMember {
+  id          Int      @id @default(autoincrement())
+  chatId      Int
+  userId      Int
+  role        ChatMemberRole @default(MEMBER)
+  isPinned    Boolean  @default(false)
+  isMuted     Boolean  @default(false)
+  lastReadAt  DateTime?
+
+  chat Chat @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  joinedAt DateTime @default(now())
+
+  @@unique([chatId, userId])
+  @@index([chatId])
+  @@index([userId])
+}
+
+model ChatMessage {
+  id         Int         @id @default(autoincrement())
+  chatId     Int
+  senderId   Int
+  content    String?     @db.Text
+  type       MessageType @default(TEXT)
+  fileName   String?
+  fileUrl    String?
+  fileSize   Int?
+  fileType   String?
+  isPinned   Boolean     @default(false)
+  replyToId  Int?
+  deletedFor  Json?    @db.Json 
+  chat      Chat              @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  sender    User              @relation(fields: [senderId], references: [id])
+  replyTo   ChatMessage?      @relation("Replies", fields: [replyToId], references: [id])
+  replies   ChatMessage[]     @relation("Replies")
+  reactions MessageReaction[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([chatId])
+  @@index([senderId])
+}
+
+model MessageReaction {
+  id        Int    @id @default(autoincrement())
+  messageId Int
+  userId    Int
+  emoji     String
+
+  message ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  user    User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([messageId, userId, emoji])
+  @@index([messageId])
+}
+
+
+model Whiteboard {
+  id             Int      @id @default(autoincrement())
+  name           String
+  description    String?
+  organizationId Int
+  createdById    Int
+  thumbnail      String?   @db.Text 
+  isTemplate     Boolean  @default(false)
+  elements       Json?    @db.Json
+  appState       Json?    @db.Json
+  files          Json?    @db.Json
+
+  organization Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdBy    User          @relation("WhiteboardCreator", fields: [createdById], references: [id])
+  collaborators WhiteboardCollaborator[]
+  history      WhiteboardHistory[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([organizationId])
+  @@index([createdById])
+}
+
+model WhiteboardCollaborator {
+  id           Int      @id @default(autoincrement())
+  whiteboardId Int
+  userId       Int
+  canEdit      Boolean  @default(true)
+  isStarred    Boolean  @default(false)
+
+  whiteboard Whiteboard @relation(fields: [whiteboardId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  joinedAt DateTime @default(now())
+
+  @@unique([whiteboardId, userId])
+  @@index([whiteboardId])
+  @@index([userId])
+}
+
+model WhiteboardHistory {
+  id           Int      @id @default(autoincrement())
+  whiteboardId Int
+  userId       Int
+  action       String
+  detail       String?
+
+  whiteboard Whiteboard @relation(fields: [whiteboardId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([whiteboardId])
+}
+
+
+model CalendarReminder {
+  id             String   @id @default(uuid())
+  userId         Int
+  organizationId Int
+  title          String
+  description    String?
+  startDate      DateTime
+  endDate        DateTime?
+  isAllDay       Boolean  @default(false)
+  color          String?  // e.g., '#4F46E5', '#EF4444', '#10B981'
+  type           ReminderType @default(CUSTOM)
+  
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([organizationId])
+}
+model Notification {
+  id             Int      @id @default(autoincrement())
+  userId         Int
+  title          String
+  message        String   @db.Text
+  type           NotificationType @default(OTHER)
+  referenceId    Int?     // Task ID / Chat ID / Whiteboard ID
+  referenceType  String?  // 'task', 'chat', 'whiteboard'
+  isRead         Boolean  @default(false)
+  organizationId Int
+
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@index([userId])
+  @@index([organizationId])
+}
+
+enum NotificationType {
+  TASK_ASSIGNED
+  TASK_STATUS
+  TASK_COMMENT
+  CHAT_MESSAGE
+  WHITEBOARD_INVITE
+  OTHER
+}
+enum ReminderType {
+  CUSTOM        // User ka personal reminder
+  TASK_DEADLINE // Task deadline (auto-generated)
+}
+
+enum Role {
+  CEO
+  MANAGER
+  STAFF
+}
+
+enum DeptRole {
+  MANAGER
+  STAFF
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum Status {
+  TODO
+  IN_PROGRESS
+  REVIEW
+  DONE
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  EXPIRED
+}
+
+enum ChatType {
+  DIRECT
+  GROUP
+}
+
+enum ChatMemberRole {
+  ADMIN
+  MEMBER
+}
+
+enum MessageType {
+  TEXT
+  FILE
+  IMAGE
+  ANNOUNCEMENT
+}
